@@ -1,0 +1,15 @@
+/_build/
+/cover/
+/deps/
+/doc/
+/.mix/
+/.hex/
+/.elixir_ls/
+/mix.lock.bak
+erl_crash.dump
+*.ez
+prawnwire-*.tar
+/tmp/
+.DS_Store
+.env
+.env.*
