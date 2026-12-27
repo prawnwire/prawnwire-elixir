@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+Every change is additive, except that a contact now carries `user_id`. The conformance suite is now 267 cases.
+
+### Added
+
+- Sending with templates: `Prawnwire.Emails.send_with_template/2` and `send_batch_with_templates/2`.
+- `Prawnwire.Templates`: `list`, `create`, `get`, `edit`, `delete`, `stats` and `validate`.
+- `Events`, `Segments`, `Forms`, `Goals`, `Folders`, `Campaigns`, `Flows`, `Newsletters`, `Themes`, `Footers`, `Components`, `Assets` and
+  `SendingAddresses` modules, `Lists.get`, `create`, `update`, `delete` and `set_footer`, `Fields.create` and `delete`,
+  `Contacts.batch`, `delete`, `suppression` and `suppression_remove`, and `Suppressions.settings` and `update_settings`.
+- Contacts are found by `:user_id`: `Contacts.upsert/2` takes `:user_id`, `:language` and `:subscribed`, `Contacts.list/2` takes `:user_id`,
+  and `Contacts.add_tag_by_user_id/3` and `remove_tag_by_user_id/3`.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added

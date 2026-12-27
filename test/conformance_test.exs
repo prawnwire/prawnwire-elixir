@@ -9,9 +9,9 @@ defmodule Prawnwire.ConformanceTest do
   @vectors Map.fetch!(@fixtures, "webhookSignatureCases")
   @constants Map.fetch!(@fixtures, "constants")
 
-  @expected_cases 168
+  @expected_cases 267
   @expected_vectors 19
-  @expected_operations 46
+  @expected_operations 46 + 89 + 2
 
   setup do
     System.delete_env("PRAWNWIRE_API_KEY")

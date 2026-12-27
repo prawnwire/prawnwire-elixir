@@ -28,8 +28,8 @@ defmodule Prawnwire.Transport do
 
   @doc "A request with a JSON body (or none); the answer is converted with `Wire.from_wire/1`."
   @spec submit(Client.t(), atom(), String.t(), map() | nil) :: Prawnwire.result(term())
-  def submit(client, method, path, body \\ nil),
-    do: client |> request(method, path, body: body) |> map(&Wire.from_wire/1)
+  def submit(client, method, path, body \\ nil, headers \\ []),
+    do: client |> request(method, path, body: body, headers: headers) |> map(&Wire.from_wire/1)
 
   @doc "Applies `fun` to the value of an `{:ok, value}`."
   @spec map(Prawnwire.result(term()), (term() -> term())) :: Prawnwire.result(term())
@@ -40,7 +40,14 @@ defmodule Prawnwire.Transport do
   @spec request(Client.t(), atom(), String.t(), keyword()) :: Prawnwire.result(term())
   def request(client, method, path, opts \\ []) do
     with {:ok, response} <-
-           exchange(client, method, path, Keyword.get(opts, :query, []), Keyword.get(opts, :body), "application/json") do
+           exchange(
+             client,
+             method,
+             path,
+             Keyword.get(opts, :query, []),
+             Keyword.get(opts, :body),
+             {"application/json", Keyword.get(opts, :headers, [])}
+           ) do
       case Jason.decode(response.body) do
         {:ok, decoded} ->
           {:ok, decoded}
@@ -58,7 +65,7 @@ defmodule Prawnwire.Transport do
   @doc "The raw bytes of a 2xx answer with its Content-Type and the file name of its Content-Disposition."
   @spec download(Client.t(), String.t()) :: Prawnwire.result(map())
   def download(client, path) do
-    with {:ok, response} <- exchange(client, :get, path, [], nil, "*/*") do
+    with {:ok, response} <- exchange(client, :get, path, [], nil, {"*/*", []}) do
       {:ok,
        %{
          content: response.body,
@@ -105,13 +112,14 @@ defmodule Prawnwire.Transport do
     end
   end
 
-  defp headers(client, body, accept) do
+  defp headers(client, body, {accept, extra}) do
     base = [
       {"authorization", "Bearer " <> client.api_key},
       {"accept", accept},
       {"user-agent", @user_agent}
     ]
 
+    base = Enum.map(extra, fn {name, value} -> {String.downcase(name), value} end) ++ base
     if is_nil(body), do: base, else: [{"content-type", "application/json"} | base]
   end
 

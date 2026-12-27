@@ -7,7 +7,7 @@ verifies webhook signatures, and ships a [Swoosh](https://hex.pm/packages/swoosh
 ```elixir
 def deps do
   [
-    {:prawnwire, "~> 0.1.0"}
+    {:prawnwire, "~> 0.2.0"}
   ]
 end
 ```
@@ -71,6 +71,37 @@ for {user, result} <- Enum.zip(users, results) do
 end
 ```
 
+## Send with a template
+
+Write a template once, then send it with the values for each message.
+
+```elixir
+{:ok, _template} =
+  Prawnwire.Templates.create(client, %{
+    name: "Receipt",
+    alias: "receipt",
+    subject: "Receipt {{receipt_id}}",
+    html_body: "<p>Hi {{name}}, thanks for your order.</p>"
+  })
+
+{:ok, sent} =
+  Prawnwire.Emails.send_with_template(client, %{
+    from: "Northwind <billing@example.com>",
+    to: "ada@example.com",
+    template_alias: "receipt", # or template_id: 7
+    template_model: %{"name" => "Ada", "receipt_id" => "R-7"}
+  })
+
+sent.message_id
+```
+
+`send_with_template/2` takes the keys of `send/2` except `:subject`, `:html`, `:text` and `:track_opens`, plus `:template_id` or
+`:template_alias` and `:template_model`. The keys of the model are yours and are never renamed. A value the template writes outside any
+section is required: leave it out and the call returns `{:error, %Prawnwire.Error{code: 1120}}`. `send_batch_with_templates/2` sends up
+to 500 and returns one result per message, like `send_batch/2`.
+
+`Prawnwire.Templates` has `list`, `get`, `edit`, `delete`, `stats` and `validate`. They need the `templates` scope.
+
 ## Swoosh
 
 The adapter sends Swoosh emails through Prawnwire. Swoosh is an optional dependency: add it yourself.
@@ -123,6 +154,33 @@ single `reply_to`, headers and attachments (inline ones keep their `cid`) are se
 | `Prawnwire.Lists.list/1`, `Prawnwire.Fields.list/1`, `Prawnwire.Tags.list/1` | Lists, custom fields and tags | newsletter scopes |
 | `Prawnwire.Hooks.create/2`, `delete/2` | Newsletter event hooks | newsletter scopes |
 | `Prawnwire.me(client)` | The organization and key you are authenticated as | none |
+
+## Events, audiences and campaigns
+
+The rest of the Newsletters API has one module each. Params and results are maps with snake case atom keys; documents you write
+(`blocks`, `steps`, `criteria`, `fields`, `properties`) keep their own names. A call returns the object the API sent, without its `data` wrapper.
+A key you leave out is not sent; a key set to `nil` is sent as `null`.
+
+| Module | Functions |
+|---|---|
+| `Prawnwire.Events` | `send`, `batch`, `names`, `declare` |
+| `Prawnwire.Contacts` | `batch`, `delete`, `suppression`, `suppression_remove`, `add_tag_by_user_id`, `remove_tag_by_user_id`; a contact is also found by `:user_id` |
+| `Prawnwire.Lists`, `Prawnwire.Fields` | `get`, `create`, `update`, `delete`, `set_footer`; `Fields.create`, `Fields.delete` |
+| `Segments`, `Forms`, `Goals` | `list`, `create`, `update`, `delete`; `Segments.count` |
+| `Folders` | `list`, `create`, `rename`, `delete`, `move` |
+| `Campaigns` | `list`, `create`, `get`, `update`, `duplicate`, `submit`, `schedule`, `pause`, `resume`, `cancel`, `report`, `attach_goal` |
+| `Flows` | `list`, `create`, `get`, `update`, `duplicate`, `turn_on`, `turn_off`, `pause`, `resume`, `stop`, `backfill`, `report` |
+| `Newsletters` | `render`, `check`, `test` |
+| `Themes`, `Footers`, `Components`, `Assets` | `list`, `create`, `update`, `delete`, plus `set_default`, `get` and `upload` where they apply |
+| `SendingAddresses` | `list` |
+| `Prawnwire.Suppressions` | `settings`, `update_settings` |
+
+```elixir
+{:ok, _} =
+  Prawnwire.Events.send(client, %{name: "plan_upgraded", user_id: "usr_42", properties: %{"plan" => "pro"}, idempotency_key: "evt-1"})
+
+{:ok, campaign} = Prawnwire.Campaigns.get(client, campaign_id)
+```
 
 ## Agent mailboxes
 
