@@ -24,6 +24,24 @@ defmodule Prawnwire.Emails do
     :message_stream
   ]
 
+  @template_keys [
+    :from,
+    :to,
+    :cc,
+    :bcc,
+    :reply_to,
+    :template_id,
+    :template_alias,
+    :template_model,
+    :headers,
+    :tag,
+    :metadata,
+    :attachments,
+    :message_stream,
+    :inline_css,
+    :add_to_contacts
+  ]
+
   @doc """
   Sends one message. Returns when the API has accepted it for delivery.
 
@@ -61,6 +79,41 @@ defmodule Prawnwire.Emails do
   def send(%Client{} = client, message), do: Transport.submit(client, :post, "/email", message_body(message))
 
   @doc """
+  Sends one message with a template. Give `:template_id` or `:template_alias`, and the values the template writes in
+  `:template_model` (its keys are yours and are never renamed).
+
+  Takes the keys of `send/2` except `:subject`, `:html`, `:text` and `:track_opens`, plus `:template_id`, `:template_alias`,
+  `:template_model`, `:inline_css` and `:add_to_contacts`. A value the template writes outside any section is required:
+  a model without it is `{:error, %Prawnwire.Error{status: 422, code: 1120}}`. Needs `email:send`.
+
+  ## Example
+
+      Prawnwire.Emails.send_with_template(client, %{
+        from: "Northwind <billing@example.com>",
+        to: "ada@example.com",
+        template_alias: "receipt",
+        template_model: %{"name" => "Ada", "receipt_id" => "R-7"}
+      })
+  """
+  @spec send_with_template(Client.t(), Prawnwire.params()) :: Prawnwire.result(map())
+  def send_with_template(%Client{} = client, message),
+    do: Transport.submit(client, :post, "/email/withTemplate", template_body(message))
+
+  @doc """
+  Sends up to 500 template messages (maps with the keys of `send_with_template/2`) in one request.
+
+  Returns one result per message, in order, like `send_batch/2`.
+  """
+  @spec send_batch_with_templates(Client.t(), [Prawnwire.params()]) :: Prawnwire.result([map()])
+  def send_batch_with_templates(%Client{} = client, messages) do
+    client
+    |> Transport.request(:post, "/email/batchWithTemplates",
+      body: %{"Messages" => Enum.map(messages, &template_body/1)}
+    )
+    |> Transport.map(&batch_results/1)
+  end
+
+  @doc """
   Sends up to 500 messages (maps with the keys of `send/2`) in one request.
 
   Returns one result per message, in order: `%{ok: true, to:, submitted_at:, message_id:, error_code: 0, message:}`,
@@ -71,14 +124,16 @@ defmodule Prawnwire.Emails do
   def send_batch(%Client{} = client, messages) do
     client
     |> Transport.request(:post, "/email/batch", body: Enum.map(messages, &message_body/1))
-    |> Transport.map(fn answers ->
-      Enum.map(answers, fn answer ->
-        result = Wire.from_wire(answer)
+    |> Transport.map(&batch_results/1)
+  end
 
-        if result[:error_code] == 0,
-          do: Map.put(result, :ok, true),
-          else: %{ok: false, error_code: result[:error_code], message: result[:message]}
-      end)
+  defp batch_results(answers) do
+    Enum.map(answers, fn answer ->
+      result = Wire.from_wire(answer)
+
+      if result[:error_code] == 0,
+        do: Map.put(result, :ok, true),
+        else: %{ok: false, error_code: result[:error_code], message: result[:message]}
     end)
   end
 
@@ -146,20 +201,46 @@ defmodule Prawnwire.Emails do
   defp message_body(message) do
     p = Wire.params!(message, @message_keys)
 
+    p
+    |> common_body()
+    |> Map.merge(
+      Wire.compact(%{
+        "Subject" => p[:subject],
+        "HtmlBody" => p[:html],
+        "TextBody" => p[:text],
+        "TrackOpens" => p[:track_opens]
+      })
+    )
+  end
+
+  defp template_body(message) do
+    p = Wire.params!(message, @template_keys)
+
+    p
+    |> common_body()
+    |> Map.merge(
+      Wire.compact(%{
+        "TemplateId" => p[:template_id],
+        "TemplateAlias" => p[:template_alias],
+        "TemplateModel" => p[:template_model],
+        "InlineCss" => p[:inline_css],
+        "AddToContacts" => p[:add_to_contacts]
+      })
+    )
+  end
+
+  # What every message has: the sender, the recipients, the headers, the tag, the metadata, the attachments and the stream.
+  defp common_body(p) do
     Wire.compact(%{
       "From" => p[:from],
       "To" => Wire.addresses(p[:to]),
       "Cc" => Wire.addresses(p[:cc]),
       "Bcc" => Wire.addresses(p[:bcc]),
       "ReplyTo" => Wire.addresses(p[:reply_to]),
-      "Subject" => p[:subject],
-      "HtmlBody" => p[:html],
-      "TextBody" => p[:text],
       "Headers" => p[:headers] && header_list(p[:headers]),
       "Tag" => p[:tag],
       "Metadata" => p[:metadata],
       "Attachments" => p[:attachments] && Enum.map(p[:attachments], &attachment_body/1),
-      "TrackOpens" => p[:track_opens],
       "MessageStream" => p[:message_stream]
     })
   end

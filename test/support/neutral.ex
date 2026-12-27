@@ -21,7 +21,9 @@ defmodule Prawnwire.Neutral do
   alias Prawnwire.AgentMailboxes.{Messages, Threads}
 
   # Properties holding the caller's own keys: never renamed.
-  @raw_keys ["metadata", "fields"]
+  @raw_keys ~w(metadata fields properties templateModel testRenderModel suggestedTemplateModel blocks trigger config scope
+               criteria rule style listBlocks allBlocks goal lanes steps lists event email)
+  @batch_keys ~w(contacts events messages)
 
   defp table,
     do: %{
@@ -40,8 +42,10 @@ defmodule Prawnwire.Neutral do
       "contacts.list" => &Contacts.list(&1, &2),
       "contacts.recent" => &Contacts.recent(&1, &2),
       "contacts.get" => &Contacts.get(&1, &2.contact_id),
-      "contacts.addTag" => &Contacts.add_tag(&1, &2.email, &2.tag),
-      "contacts.removeTag" => &Contacts.remove_tag(&1, &2.email, &2.tag),
+      "contacts.addTag" => &add_tag/2,
+      "contacts.removeTag" => &remove_tag/2,
+      "emails.sendWithTemplate" => &Emails.send_with_template(&1, &2),
+      "emails.sendBatchWithTemplates" => &Emails.send_batch_with_templates(&1, &2.messages),
       "lists.list" => &Lists.list(&1),
       "fields.list" => &Fields.list(&1),
       "tags.list" => &Tags.list(&1),
@@ -76,11 +80,39 @@ defmodule Prawnwire.Neutral do
 
   @doc "The neutral operation names the harness can call."
   @spec operations() :: [String.t()]
-  def operations, do: Map.keys(table())
+  def operations, do: Map.keys(table()) ++ Prawnwire.Neutral.Generic.operations()
 
   @doc "Calls the operation with a client and the neutral input of a case. Returns the SDK's own `{:ok, _} | {:error, _}`."
   @spec call(String.t(), Prawnwire.Client.t(), map()) :: Prawnwire.result(term())
   def call(operation, client, input) do
+    case Prawnwire.Neutral.Generic.lookup(operation) do
+      nil -> call_table(operation, client, input)
+      generic -> call_generic(generic, client, input)
+    end
+  end
+
+  # The Templates and Newsletters operations share one shape (conformance README 2.1): path parameters first, then the
+  # rest as one params map, or as one array for a batch.
+  defp call_generic({module, function, path_keys}, client, input) do
+    ids = Enum.map(path_keys, &Map.fetch!(input, &1))
+    rest = input(Map.drop(input, path_keys))
+
+    arguments =
+      case Map.to_list(rest) do
+        [] -> []
+        [{key, items}] -> if Atom.to_string(key) in @batch_keys, do: [items], else: [rest]
+        _ -> [rest]
+      end
+
+    apply(module, function, [client | ids] ++ arguments)
+  end
+
+  defp add_tag(client, %{user_id: user_id, tag: tag}), do: Contacts.add_tag_by_user_id(client, user_id, tag)
+  defp add_tag(client, %{email: email, tag: tag}), do: Contacts.add_tag(client, email, tag)
+  defp remove_tag(client, %{user_id: user_id, tag: tag}), do: Contacts.remove_tag_by_user_id(client, user_id, tag)
+  defp remove_tag(client, %{email: email, tag: tag}), do: Contacts.remove_tag(client, email, tag)
+
+  defp call_table(operation, client, input) do
     function = Map.fetch!(table(), operation)
     if Function.info(function, :arity) == {:arity, 1}, do: function.(client), else: function.(client, input(input))
   end

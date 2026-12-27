@@ -50,4 +50,30 @@ defmodule Prawnwire.Suppressions do
     |> Transport.submit(:post, path, %{"Suppressions" => entries})
     |> Transport.map(& &1.suppressions)
   end
+
+  @doc """
+  How long hard bounces stay suppressed.
+  """
+  @spec settings(Client.t(), String.t()) :: Prawnwire.result(term())
+  def settings(%Client{} = client, stream) do
+    client
+    |> Transport.fetch("/message-streams/#{Wire.encode(stream)}/suppressions/settings")
+    |> Transport.map(&Wire.data/1)
+  end
+
+  @doc """
+  Lift hard bounces after a number of days, or keep them.
+
+  Keys: `:hard_bounce_expiry_days`. Required: `:hard_bounce_expiry_days`. A key you leave out is not sent; a key set to `nil` is sent as `null`.
+  """
+  @spec update_settings(Client.t(), String.t(), Prawnwire.params()) :: Prawnwire.result(term())
+  def update_settings(%Client{} = client, stream, params) do
+    p = Wire.params!(params, [:hard_bounce_expiry_days])
+    Wire.require!(p, [:hard_bounce_expiry_days])
+    body = Wire.pick(p, [{"HardBounceExpiryDays", :hard_bounce_expiry_days}])
+
+    client
+    |> Transport.submit(:put, "/message-streams/#{Wire.encode(stream)}/suppressions/settings", body)
+    |> Transport.map(&Wire.data/1)
+  end
 end

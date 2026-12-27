@@ -3,7 +3,8 @@ defmodule Prawnwire.Wire do
   # Conversions between Elixir values and the API's JSON.
 
   # Response properties holding the caller's own keys: they are never renamed.
-  @user_data ["Metadata", "fields"]
+  @user_data ~w(Metadata fields properties TemplateModel TestRenderModel SuggestedTemplateModel blocks trigger config scope
+                criteria rule style list_blocks all_blocks goal lanes steps lists event email)
 
   @doc "The params as a map, raising ArgumentError for a key that is not in `allowed`."
   @spec params!(map() | keyword(), [atom()]) :: map()
@@ -19,6 +20,26 @@ defmodule Prawnwire.Wire do
               "unknown key(s) #{inspect(unknown)}, expected only #{inspect(allowed)}"
     end
   end
+
+  @doc "Raises ArgumentError when a required key is missing from the params."
+  @spec require!(map(), [atom()]) :: :ok
+  def require!(params, required) do
+    case Enum.reject(required, &Map.has_key?(params, &1)) do
+      [] -> :ok
+      missing -> raise ArgumentError, "missing required key(s) #{inspect(missing)}"
+    end
+  end
+
+  @doc "The body of the keys the caller gave, under their wire names. A key set to `nil` is sent as `null`."
+  @spec pick(map(), [{String.t(), atom()}]) :: map()
+  def pick(params, names) do
+    for {wire, key} <- names, Map.has_key?(params, key), into: %{}, do: {wire, Map.fetch!(params, key)}
+  end
+
+  @doc "An answer with `:data` and nothing else is that `:data`."
+  @spec data(term()) :: term()
+  def data(%{data: data} = answer) when map_size(answer) == 1, do: data
+  def data(answer), do: answer
 
   @doc "The map without its `nil` values: a parameter the caller did not set is never sent."
   @spec compact(map()) :: map()
